@@ -18,7 +18,6 @@ status_msg "Initializing Snapper configuration for Root"
 # We run this inside the chroot
 arch-chroot "$TARGET" /bin/bash -c '
     # 1. Clean up /.snapshots to satisfy Snapper
-    umount -l /.snapshots 2>/dev/null || true
     rm -rf /.snapshots
 
     # 2. Create the configuration
@@ -47,7 +46,7 @@ arch-chroot "$TARGET" /bin/bash -c '
     # 3. Restore the link to the Btrfs @snapshots subvolume
     # We recreate the folder so mount -a can find it
     mkdir -p /.snapshots
-    mount -a
+    #mount -a
 
     # 4. Final Permissions and Services
     chmod 750 /.snapshots

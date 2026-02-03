@@ -5,8 +5,21 @@ set -u          # Treat unset variables as an error
 set -o pipefail # Capture failures in piped commands (e.g., git | tee)
 
 # 1. Identify Drive
-lsblk
-read -p "Enter your drive (e.g., /dev/nvme0n1): " DRIVE
+
+# Pick the largest physical disk that is not the installation media
+DRIVE=$(lsblk -ndo NAME,TYPE,SIZE,ROTA,RM | \
+    awk '$2=="disk" && $5=="0" {print "/dev/"$1, $3}' | \
+    sort -h -k2 | tail -n1 | awk '{print $1}')
+
+if [ -z "$DRIVE" ]; then
+    printf "\e[1;31m[ERROR]\e[0m Could not automatically detect a target drive.\n"
+    exit 1
+fi
+
+printf "\e[1;34m[INFO]\e[0m Detected target drive: %s\n" "$DRIVE"
+# Confirm with user (optional, but recommended for safety)
+read -p "Install Arch on $DRIVE? (y/n): " confirm
+[[ $confirm != [yY] ]] && exit 1
 
 
 # --- 2. The Global Cleanup Function ---
@@ -64,7 +77,7 @@ MOUNT_OPTS="noatime,compress=zstd:3,space_cache=v2,discard=async,subvol="
 mount -o ${MOUNT_OPTS}@ "${DRIVE}${PART}2" /mnt
 
 # Create mount points
-mkdir -p /mnt/{boot,home,var/log,var/cache/pacman/pkg,.snapshots,var/btrfs}
+mkdir -p /mnt/{boot,home,var/log,var/cache/pacman/pkg,var/btrfs,.snapshots}
 
 # Mount others
 mount -o ${MOUNT_OPTS}@home "${DRIVE}${PART}2" /mnt/home
@@ -80,7 +93,7 @@ btrfs filesystem mkswapfile --size 4G /mnt/var/btrfs/swapfile
 # Finalize permissions and activation
 chmod 600 /mnt/var/btrfs/swapfile
 mkswap /mnt/var/btrfs/swapfile
-swapon /mnt/var/btrfs/swapfile
+swapon --priority 10 /mnt/var/btrfs/swapfile
 
 # 6. Base Installation
 pacstrap /mnt base linux linux-firmware git vim
@@ -94,13 +107,13 @@ echo "/var/btrfs/swapfile none swap defaults,pri=10 0 0" >> /mnt/etc/fstab
 chmod +x *.sh
 ./base.sh
 ./user.sh
+#./snapper-init.sh
 ./yay.sh
 ./hw-det.sh
 ./aur-packages.sh
 ./p10k.sh
 ./kde-rc1.sh
-./snapper-init.sh
-./pacman-hook.sh
+#./pacman-hook.sh
 ./zram-conf.sh
 ./boot-conf.sh
 
